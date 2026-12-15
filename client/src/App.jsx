@@ -193,6 +193,63 @@ function AppShell() {
     setActiveTab('matches');
   }, [removeMatch]);
 
+  const handleProfilePhotoUpdate = useCallback(
+    async ({ profilePhotoFile, accountPhotoFile }) => {
+      for (const [purpose, file] of [
+        ['profile', profilePhotoFile],
+        ['account', accountPhotoFile],
+      ]) {
+        if (!file) continue;
+        try {
+          const signed = await api.photo.getUploadSignature(purpose);
+          const requiredUploadFields = [
+            'api_key', 'timestamp', 'signature', 'folder', 'type', 'allowed_formats',
+          ];
+          if (!signed.upload_url || requiredUploadFields.some((field) => signed[field] == null)) {
+            throw new Error('Photo uploads are not configured. Check the backend Cloudinary settings.');
+          }
+          const form = new FormData();
+          for (const field of requiredUploadFields) {
+            form.append(field, String(signed[field]));
+          }
+          form.append('file', file);
+          let uploadResponse;
+          try {
+            uploadResponse = await fetch(signed.upload_url, { method: 'POST', body: form });
+          } catch {
+            throw new Error('Could not reach photo storage. Check your connection and try again.');
+          }
+          const uploadResult = await uploadResponse.json().catch(() => null);
+          if (!uploadResponse.ok || !uploadResult?.public_id) {
+            throw new Error(uploadResult?.error?.message || 'Photo upload failed. Check the selected image and try again.');
+          }
+          try {
+            await api.photo.confirmUpload(uploadResult.public_id, purpose);
+          } catch {
+            throw new Error('The photo uploaded but could not be confirmed. Please retry setup; the server must confirm it before your profile is active.');
+          }
+        } catch (err) {
+          handleAuthError(err);
+          throw err;
+        }
+      }
+
+      // Re-read completion state after photo confirmation before updating local profile.
+      let completedProfile;
+      try {
+        completedProfile = await api.profile.getMe();
+      } catch (err) {
+        handleAuthError(err);
+        throw err;
+      }
+      const nextProfile = toProfile(completedProfile, profile);
+      setProfile(nextProfile);
+      updateUser(completedProfile);
+      showToast('Photos updated');
+    },
+    [api, handleAuthError, profile, showToast, toProfile, updateUser]
+  );
+
   // System states take precedence if active
   if (isOffline || route === 'offline') {
     return (
@@ -425,6 +482,7 @@ function AppShell() {
             setRoute('main');
             setActiveTab('profile');
           }}
+          onPhotosSave={handleProfilePhotoUpdate}
         />
       </div>
     );

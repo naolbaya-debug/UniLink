@@ -26,9 +26,11 @@ export function PhotoPicker({
   description,
   savedText,
   hasPhoto,
+  savedPhotoUrl = '',
   photoFile,
   onSelect,
   cameraOnly = false,
+  updateMode = false,
 }) {
   const [previewUrl, setPreviewUrl] = useState('');
   const [mode, setMode] = useState('idle');
@@ -188,18 +190,18 @@ export function PhotoPicker({
   const showingSaved = hasPhoto && !photoFile && mode !== 'camera';
 
   return (
-    <section className="rounded-3xl bg-surface-container-lowest p-4 shadow-sm" aria-label={title}>
-      <div className="flex items-start justify-between gap-3 mb-3">
+    <section className="rounded-[1.75rem] border border-outline-variant/50 bg-surface-container-lowest p-4 sm:p-5 shadow-[0_8px_24px_rgba(29,23,50,0.06)]" aria-label={title}>
+      <div className="flex items-start justify-between gap-3 mb-4">
         <div>
           <h2 className="font-subhead-lg text-subhead-lg text-on-surface">{title}</h2>
-          <p className="font-body-md text-body-md text-on-surface-variant mt-1 leading-relaxed">
+          <p className="font-body-md text-body-md text-on-surface-variant mt-1 leading-relaxed max-w-prose">
             {description}
           </p>
         </div>
         {(showingPreview || showingSaved) && (
           <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">
             <span className="material-symbols-outlined text-[14px] material-symbols-filled">check</span>
-            Ready
+            {photoFile ? 'New photo' : updateMode && hasPhoto ? 'Current photo' : 'Ready'}
           </span>
         )}
       </div>
@@ -247,12 +249,22 @@ export function PhotoPicker({
         <div className="relative overflow-hidden rounded-2xl bg-surface-container h-64">
           <img src={previewUrl} alt={`${title} preview`} className="w-full h-full object-cover" />
         </div>
-      ) : showingSaved ? (
-        <div className="rounded-2xl bg-surface-container-low px-4 py-4 flex items-start gap-3">
-          <span className="material-symbols-outlined text-tertiary text-[22px] material-symbols-filled">
-            check_circle
+      ) : showingSaved && savedPhotoUrl ? (
+        <div className="relative overflow-hidden rounded-2xl bg-surface-container h-52 sm:h-60">
+          <img src={savedPhotoUrl} alt={`${title}, current photo`} className="w-full h-full object-cover" />
+          <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1.5 text-white font-label-sm text-label-sm backdrop-blur-sm">
+            {savedText}
           </span>
-          <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">{savedText}</p>
+        </div>
+      ) : showingSaved ? (
+        <div className="rounded-2xl bg-surface-container-low px-4 py-5 flex items-start gap-3">
+          <span className="w-10 h-10 rounded-full bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[21px] material-symbols-filled">lock</span>
+          </span>
+          <div>
+            <p className="font-subhead-sm text-subhead-sm text-on-surface">Match photo is set</p>
+            <p className="font-body-md text-body-md text-on-surface-variant mt-1 leading-relaxed">{savedText} Only your matches can see it.</p>
+          </div>
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-container-low px-4 py-6 flex flex-col items-center text-center">
@@ -277,7 +289,7 @@ export function PhotoPicker({
               className="h-11 rounded-full bg-primary text-on-primary font-label-md text-label-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined text-[18px]">photo_library</span>
-              Gallery
+              Choose photo
             </button>
           )}
           <button
@@ -286,7 +298,7 @@ export function PhotoPicker({
             className={`h-11 rounded-full ${cameraOnly ? 'w-full bg-primary text-on-primary' : 'bg-surface-container-high text-primary'} font-label-md text-label-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform`}
           >
             <span className="material-symbols-outlined text-[18px]">photo_camera</span>
-            {cameraOnly ? 'Take profile photo' : 'Camera'}
+            {cameraOnly ? 'Take profile photo' : 'Take photo'}
           </button>
         </div>
       )}

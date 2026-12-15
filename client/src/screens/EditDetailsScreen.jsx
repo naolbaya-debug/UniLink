@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { haptic, useTelegramBackButton } from '../lib/telegram.js';
 import { EditDetailsForm } from './edit-details/EditDetailsForm.jsx';
+import { PhotoPicker } from './onboarding/PhotoPicker.jsx';
 
-export function EditDetailsScreen({ profile, focusField, onSave, onCancel }) {
+export function EditDetailsScreen({ profile, focusField, onSave, onCancel, onPhotosSave }) {
   const [nickname, setNickname] = useState(profile.nickname);
   const [realName, setRealName] = useState(profile.realName);
   const [department, setDepartment] = useState(profile.department);
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [accountPhotoFile, setAccountPhotoFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -27,7 +30,9 @@ export function EditDetailsScreen({ profile, focusField, onSave, onCancel }) {
   const isDirty =
     trimmedNick !== profile.nickname ||
     trimmedName !== profile.realName ||
-    department !== profile.department;
+    department !== profile.department ||
+    Boolean(profilePhotoFile) ||
+    Boolean(accountPhotoFile);
 
   const canSave = isValid && isDirty && !saving;
 
@@ -38,12 +43,19 @@ export function EditDetailsScreen({ profile, focusField, onSave, onCancel }) {
     setSaving(true);
     setSaveError('');
     try {
-      await onSave({
-        ...profile,
-        nickname: trimmedNick,
-        realName: trimmedName,
-        department,
-      });
+      // Save text profile fields first (if any changed)
+      if (trimmedNick !== profile.nickname || trimmedName !== profile.realName || department !== profile.department) {
+        await onSave({
+          ...profile,
+          nickname: trimmedNick,
+          realName: trimmedName,
+          department,
+        });
+      }
+      // Save photos if any selected (old photos auto-deleted by backend)
+      if (profilePhotoFile || accountPhotoFile) {
+        await onPhotosSave({ profilePhotoFile, accountPhotoFile });
+      }
     } catch (error) {
       setSaveError(error.message || 'Could not save your changes. Please try again.');
     } finally {
@@ -53,7 +65,7 @@ export function EditDetailsScreen({ profile, focusField, onSave, onCancel }) {
 
   return (
     <div className="min-h-screen flex flex-col relative bg-surface pt-safe pb-safe">
-      <div className="flex flex-col w-full px-margin pb-space-xl">
+      <div className="flex flex-col w-full max-w-2xl mx-auto px-margin pb-space-xl">
         {/* Top Navigation Header */}
         <header className="flex flex-col gap-space-xs pt-space-xs pb-space-md">
           <div className="flex items-center justify-between mb-space-xs">
@@ -82,6 +94,47 @@ export function EditDetailsScreen({ profile, focusField, onSave, onCancel }) {
             </p>
           </div>
         </header>
+
+        {/* Photo pickers */}
+        <section className="w-full mb-space-lg" aria-labelledby="edit-photos-title">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 rounded-2xl bg-primary-fixed text-primary flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined">photo_library</span>
+            </div>
+            <div className="pt-0.5">
+              <h2 id="edit-photos-title" className="font-subhead-lg text-subhead-lg text-on-surface">Your photos</h2>
+              <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+                Choose a photo for your campus profile and a separate one for your matches.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-4">
+            <PhotoPicker
+              title="Profile photo"
+              description="Shown on your profile and while browsing."
+              savedText="Profile photo saved."
+              hasPhoto={Boolean(profile.profilePhotoUrl)}
+              savedPhotoUrl={profile.profilePhotoUrl}
+              photoFile={profilePhotoFile}
+              onSelect={setProfilePhotoFile}
+              cameraOnly
+              updateMode
+            />
+            <PhotoPicker
+              title="Match photo"
+              description="Only seen by people you match with."
+              savedText="Match photo saved."
+              hasPhoto={Boolean(profile.hasAccountPhoto)}
+              savedPhotoUrl={profile.accountPhotoUrl}
+              photoFile={accountPhotoFile}
+              onSelect={setAccountPhotoFile}
+              updateMode
+            />
+          </div>
+          <p className="font-label-md text-label-md text-on-surface-variant mt-3 px-1">
+            JPG, PNG, or WebP · up to 8 MB
+          </p>
+        </section>
 
         <EditDetailsForm
           profile={profile}

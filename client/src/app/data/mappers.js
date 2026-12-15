@@ -13,6 +13,7 @@ export function toProfile(me, previous = {}) {
     hasPhoto: Boolean(me.has_photo),
     hasAccountPhoto: Boolean(me.has_account_photo),
     profilePhotoUrl: me.profile_photo_url || null,
+    accountPhotoUrl: me.account_photo_url || null,
     keywordIds: me.keyword_ids || previous.keywordIds || [],
   };
 }

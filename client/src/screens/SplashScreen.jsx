@@ -6,7 +6,7 @@ export function SplashScreen({ onLogin, onDevelopmentLogin, developmentLoginAvai
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   const handleDevelopmentLogin = async () => {
-    if (isSigningIn) return;c
+    if (isSigningIn) return;
     setIsSigningIn(true);
     setDevLoginError('');
     try {

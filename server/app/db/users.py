@@ -90,6 +90,12 @@ def get_own_profile(user_id):
             build_signed_photo_url(row["profile_photo_public_id"])
             if row["profile_photo_public_id"] else None
         ),
+        # Signed account-photo URL is returned only by the authenticated /me
+        # endpoint so owners can preview their private match photo.
+        "account_photo_url": (
+            build_signed_photo_url(row["account_photo_public_id"])
+            if row["account_photo_public_id"] else None
+        ),
         "is_admin": bool(row["is_admin"]),
         "keyword_ids": [item["keyword_id"] for item in keyword_rows],
         "keyword_count": keyword_count,
