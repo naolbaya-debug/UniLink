@@ -5,6 +5,9 @@ may run 'SELECT *' on users or read another user's row except through the
 functions defined here.
 """
 
+from datetime import datetime, timezone
+
+from app.config import Config
 from app.db.query import fetch_all, fetch_one, execute
 from app.services.cloudinary_service import build_signed_photo_url
 
@@ -58,7 +61,7 @@ def get_own_profile(user_id):
         """
         SELECT nickname, gender, real_name, department,
                profile_photo_public_id, account_photo_public_id,
-               is_admin
+               is_admin, likes_sent_today, likes_reset_at
         FROM users
         WHERE id = %s
         """,
@@ -76,6 +79,17 @@ def get_own_profile(user_id):
         (user_id,),
     )
     keyword_count = len(keyword_rows)
+
+    # Daily like remaining: if the reset timestamp is before today's UTC
+    # midnight, the counter has rolled over and the user gets the full limit.
+    today_midnight = datetime.now(timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    if row["likes_reset_at"] < today_midnight:
+        likes_remaining = Config.LIKES_PER_DAY
+    else:
+        likes_remaining = max(0, Config.LIKES_PER_DAY - row["likes_sent_today"])
+
     return {
         "nickname": row["nickname"],
         "gender": row["gender"],
@@ -99,6 +113,7 @@ def get_own_profile(user_id):
         "is_admin": bool(row["is_admin"]),
         "keyword_ids": [item["keyword_id"] for item in keyword_rows],
         "keyword_count": keyword_count,
+        "likes_remaining_today": likes_remaining,
     }
 
 

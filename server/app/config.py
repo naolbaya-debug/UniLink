@@ -48,6 +48,8 @@ class Config:
     # Optional; tests only. Deliberately not required here.
     TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
+    LIKES_PER_DAY = int(os.environ.get("LIKES_PER_DAY", "30"))
+
     @classmethod
     def validate(cls):
         """Ensure all required environment variables are present and non-empty.
