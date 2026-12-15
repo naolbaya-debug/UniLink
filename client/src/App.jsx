@@ -91,6 +91,20 @@ function AppShell() {
         if (!active) return;
         setProfile((previous) => toProfile(me, previous || {}));
         updateUser(me);
+        if (me.profile_complete) {
+          setRoute('main');
+          const results = await Promise.allSettled([
+            loadCandidates(),
+            loadMatches(),
+            loadReceivedLikes(),
+          ]);
+          if (active && results.some((result) => result.status === 'rejected')) {
+            const failure = results.find((result) => result.status === 'rejected');
+            handleAuthError(failure.reason);
+          }
+        } else {
+          setRoute('onboarding');
+        }
       } catch (err) {
         if (active) handleAuthError(err);
       }
@@ -267,7 +281,6 @@ function AppShell() {
   if (route === 'onboarding') {
     return (
       <OnboardingWizard
-        profileApi={api.profile}
         initialProfile={profile || {
           nickname: '',
           gender: '',
@@ -331,13 +344,6 @@ function AppShell() {
             }
           }
 
-          try {
-            await api.profile.saveKeywords(updatedProfile.keywordIds);
-          } catch (err) {
-            handleAuthError(err);
-            throw new Error('Could not save your interests. Choose at least 5 interests and try again.');
-          }
-
           // Re-read completion state after photo confirmation before entering Discover.
           let completedProfile;
           try {
@@ -347,15 +353,7 @@ function AppShell() {
             throw err;
           }
           if (!completedProfile.profile_complete) {
-            const missing = [];
-            if (!completedProfile.has_photo) missing.push('a camera profile photo');
-            if (!completedProfile.has_account_photo) missing.push('a match photo');
-            if ((completedProfile.keyword_count || 0) < 5) missing.push('at least 5 interests');
-            if (!completedProfile.nickname) missing.push('a nickname');
-            if (!completedProfile.gender) missing.push('your gender');
-            if (!completedProfile.real_name) missing.push('your name');
-            if (!completedProfile.department) missing.push('your department');
-            throw new Error(`Your profile is still incomplete. Add ${missing.join(', ')} and try again.`);
+            throw new Error('Your profile is still incomplete. Add a photo and try again.');
           }
           const nextProfile = toProfile(completedProfile, updatedProfile);
           setProfile(nextProfile);
