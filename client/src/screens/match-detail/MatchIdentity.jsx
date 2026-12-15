@@ -7,6 +7,7 @@ export function MatchIdentity({ match }) {
             <div className="absolute inset-0 rounded-full bg-primary-fixed-dim/40 blur-xl scale-110 pointer-events-none" />
             <Avatar
               emoji={match.emoji}
+              imageUrl={match.photoUrl}
               gradient="from-surface-container-highest via-surface-container-low to-secondary-fixed"
               size="xl"
               verified

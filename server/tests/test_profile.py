@@ -28,8 +28,22 @@ def _login(client, telegram_id, token_override=None):
     return response.get_json()["token"]
 
 
-def test_valid_update(client):
+def test_valid_update(client, db_exec):
     token = _login(client, 7001001)
+    db_exec(
+        "UPDATE users SET photo_public_id = %s WHERE telegram_id = %s",
+        ("fake-photo-id", 7001001),
+    )
+    db_exec(
+        """
+        INSERT INTO user_keywords (user_id, keyword_id)
+        SELECT users.id, seeded.id
+        FROM users
+        CROSS JOIN (SELECT id FROM keywords ORDER BY id LIMIT 5) seeded
+        WHERE users.telegram_id = %s
+        """,
+        (7001001,),
+    )
     response = client.post(
         "/profile",
         json={"nickname": "Ace", "real_name": "Ace User", "department": "CS", "gender": "male"},
@@ -152,3 +166,18 @@ def test_get_me(client):
     assert data["department"] == "Math"
     assert data["gender"] is None
     assert data["profile_complete"] is False
+    assert data["has_photo"] is False
+    assert "photo_public_id" not in data
+    assert "photo_url" not in data
+
+
+def test_get_me_reports_photo_without_returning_id_or_url(client, make_user):
+    user, token = make_user(telegram_id=7001009)
+
+    response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["has_photo"] is True
+    assert "photo_public_id" not in data
+    assert "photo_url" not in data

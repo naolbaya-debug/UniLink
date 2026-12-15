@@ -17,8 +17,10 @@ os.environ.setdefault("CLOUDINARY_API_SECRET", "test-api-secret")
 
 from app import create_app
 from app.config import Config
+from app.db.query import fetch_all
 from app.db.pool import get_pool
 from app.services.jwt_service import sign_token
+from scripts.seed_keywords import seed_keywords
 
 MIGRATIONS_DIR = str(
     pathlib.Path(__file__).resolve().parent.parent / "migrations"
@@ -66,6 +68,9 @@ def app():
     test_config = {"DATABASE_URL": Config.TEST_DATABASE_URL}
     application = create_app(test_config=test_config)
     _apply_migrations(Config.TEST_DATABASE_URL)
+    with get_pool().connection() as conn:
+        with conn.transaction():
+            seed_keywords(conn)
 
     # Temporary protected route for token validation tests.
     from app.auth.decorators import require_auth
@@ -139,15 +144,22 @@ def make_user(app):
     counter = [0]
 
     def factory(telegram_id=None, gender="male", nickname="xx", status="active",
-                is_admin=False, **fields):
+                is_admin=False, photo_public_id="fake-photo-id", keywords=5,
+                **fields):
         counter[0] += 1
         if telegram_id is None:
             telegram_id = 1000000 + counter[0]
         username = fields.pop("telegram_username", f"user_{telegram_id}")
 
+        profile_photo_public_id = fields.pop("profile_photo_public_id", photo_public_id)
+        account_photo_public_id = fields.pop("account_photo_public_id", photo_public_id)
         columns = ["telegram_id", "telegram_username", "nickname",
-                   "gender", "status", "is_admin"]
-        values = [telegram_id, username, nickname, gender, status, is_admin]
+                   "gender", "status", "is_admin", "photo_public_id",
+                   "profile_photo_public_id", "account_photo_public_id"]
+        values = [
+            telegram_id, username, nickname, gender, status, is_admin,
+            photo_public_id, profile_photo_public_id, account_photo_public_id,
+        ]
         for col, val in fields.items():
             columns.append(col)
             values.append(val)
@@ -157,10 +169,25 @@ def make_user(app):
         row = _exec(
             f"INSERT INTO users ({cols_sql}) VALUES ({placeholders}) "
             "RETURNING id, telegram_id, telegram_username, nickname, "
-            "gender, status, is_admin, created_at",
+            "gender, status, is_admin, photo_public_id, profile_photo_public_id, "
+            "account_photo_public_id, created_at",
             tuple(values),
             fetch=True,
         )
+        if keywords:
+            keyword_rows = fetch_all(
+                "SELECT id FROM keywords ORDER BY id LIMIT %s", (keywords,)
+            )
+            if len(keyword_rows) != keywords:
+                raise ValueError(f"Requested {keywords} keywords, but they are not seeded")
+            keyword_ids = [keyword["id"] for keyword in keyword_rows]
+            _exec(
+                """
+                INSERT INTO user_keywords (user_id, keyword_id)
+                SELECT %s::uuid, unnest(%s::int[])
+                """,
+                (row["id"], keyword_ids),
+            )
         token = sign_token(row["id"])
         return row, token
 

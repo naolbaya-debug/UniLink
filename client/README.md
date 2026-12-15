@@ -34,10 +34,25 @@ development machine's LAN address and include the frontend's LAN origin in
 The Telegram login token is held in memory. Reloading the page clears it and
 requires signing in again.
 
-## Profile photo upload contract
+## First-time setup
 
-Request `POST /photo/upload-signature` with the authenticated session token
-before uploading. Submit the returned values to Cloudinary's `upload_url` as a
+From the backend directory, apply the migrations and seed the fixed interest
+keywords and relationship types:
+
+```bash
+cd ../server
+./scripts/migrate.sh up
+python scripts/seed_keywords.py
+```
+
+The seed script includes both the 80 interest keywords and the 7 relationship
+types. It is safe to run more than once.
+
+## Profile and match photo upload contract
+
+Request `POST /photo/upload-signature` with `{"purpose":"profile"}` for the
+camera-captured profile picture or `{"purpose":"account"}` for the separately
+selected photo shown to matches. Submit the returned values to Cloudinary as a
 multipart form with these fields:
 
 - `file`: the selected image file.
@@ -47,6 +62,6 @@ multipart form with these fields:
 
 The server signs the timestamp, folder, type, and allowed formats. Keep those
 values exactly as returned; changing them makes the signature invalid. The
-folder is scoped to the authenticated user's id. The API secret is never sent
-to the client. This flow does not enforce a maximum file size or verify live-
-camera capture; both are client-side only.
+folder is scoped to the authenticated user and photo purpose. The API secret is
+never sent to the client. The server cannot verify live-camera capture or
+enforce a maximum file size in this flow.

@@ -6,14 +6,15 @@ from uuid import UUID
 from flask import g, jsonify, request
 
 from app.db.query import fetch_one
+from app.db.users import profile_complete_sql
 from app.services.jwt_service import verify_token
 
 
 def require_auth(view_func):
     """Require a valid JWT and an active (non-banned) user.
 
-    Reads 'Authorization: Bearer <token>', verifies it, then loads
-    id, status, gender and is_admin from the database on EVERY request.
+    Reads 'Authorization: Bearer <token>', verifies it, then loads account
+    status, gender, admin status and the shared completeness result on EVERY request.
     Sets g.user_id (a string) and g.user (the row) on success.
 
     Missing, invalid or expired token, or a user that no longer exists:
@@ -39,7 +40,12 @@ def require_auth(view_func):
             return jsonify({"error": "unauthorized"}), 401
 
         user = fetch_one(
-            "SELECT id, status, gender, is_admin FROM users WHERE id = %s",
+            f"""
+            SELECT u.id, u.status, u.gender, u.is_admin,
+                   ({profile_complete_sql("u")}) AS profile_complete
+            FROM users u
+            WHERE u.id = %s
+            """,
             (user_uuid,),
         )
         if user is None:

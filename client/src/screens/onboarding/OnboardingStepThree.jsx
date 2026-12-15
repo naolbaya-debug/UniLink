@@ -1,6 +1,29 @@
-import { haptic } from '../../lib/telegram.js';
-
-export function OnboardingStepThree({ nickname, trimmedNickname, gender, trimmedRealName, department, saving, saveError, handleFinish, setStep }) {
+export function OnboardingStepThree({
+  nickname, trimmedNickname, gender, trimmedRealName, department, saving,
+  saveError, handleFinish, setStep, hasPhoto, photoFile, photoPicker,
+  hasAccountPhoto, accountPhotoFile, keywordCount, keywordsLoading, keywordsError,
+}) {
+  const profileReady = hasPhoto || Boolean(photoFile);
+  const accountReady = hasAccountPhoto || Boolean(accountPhotoFile);
+  const photosReady = profileReady && accountReady;
+  const photoReady = photosReady && keywordCount >= 5;
+  const finishLabel = saving
+    ? 'Saving profile…'
+    : keywordsLoading
+      ? 'Loading interests…'
+      : keywordsError
+        ? 'Interests unavailable'
+        : photoReady
+      ? 'Start discovering'
+      : !profileReady && !accountReady
+        ? 'Add both photos first'
+        : !profileReady
+          ? 'Add your profile photo'
+          : !accountReady
+            ? 'Add the match photo'
+            : keywordCount < 5
+              ? `Choose ${5 - keywordCount} more interests`
+              : 'Start discovering';
   return (
     <div className="w-full max-w-[390px] min-h-screen flex flex-col relative bg-surface mx-auto">
       <div aria-hidden="true" className="w-full h-[56px] shrink-0 pointer-events-none pt-safe" />
@@ -54,6 +77,8 @@ export function OnboardingStepThree({ nickname, trimmedNickname, gender, trimmed
               Here&apos;s how your info is shared, step by step.
             </p>
           </div>
+
+          {photoPicker}
 
           {/* Privacy Reveal Ladder Card */}
           <div className="flex flex-col mt-5 p-5 bg-surface-container-lowest rounded-lg shadow-xl shadow-primary/10 relative overflow-hidden">
@@ -203,11 +228,14 @@ export function OnboardingStepThree({ nickname, trimmedNickname, gender, trimmed
           <div className="flex flex-col items-center gap-2.5 mt-6 mb-2">
             <button
               type="button"
-              disabled={saving}
-              onClick={handleFinish}
+              disabled={saving || !photoReady || keywordsLoading || Boolean(keywordsError)}
+              onClick={() => {
+                if (!photoReady) return;
+                handleFinish();
+              }}
               className="w-full h-[52px] rounded-full bg-primary text-on-primary font-subhead-lg text-subhead-lg font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/25 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
             >
-              <span>{saving ? 'Saving profile…' : 'Start discovering'}</span>
+              <span>{finishLabel}</span>
               <span className="material-symbols-outlined text-lg leading-none">arrow_forward</span>
             </button>
             {saveError && (

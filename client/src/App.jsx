@@ -3,6 +3,7 @@ import { useAppData } from './app/hooks/useAppData.js';
 import { toProfile } from './app/data/mappers.js';
 import { useToast } from './app/providers/toast-provider.jsx';
 import { MatchCelebration } from './components/features/MatchCelebration.jsx';
+import { AdminScreen } from './screens/AdminScreen.jsx';
 import { TabBar } from './components/TabBar.jsx';
 import { Toast } from './components/ui/Toast.jsx';
 import { SessionProvider, useSession } from './app/providers/session-provider.jsx';
@@ -90,20 +91,6 @@ function AppShell() {
         if (!active) return;
         setProfile((previous) => toProfile(me, previous || {}));
         updateUser(me);
-        if (me.profile_complete) {
-          setRoute('main');
-          const results = await Promise.allSettled([
-            loadCandidates(),
-            loadMatches(),
-            loadReceivedLikes(),
-          ]);
-          if (active && results.some((result) => result.status === 'rejected')) {
-            const failure = results.find((result) => result.status === 'rejected');
-            handleAuthError(failure.reason);
-          }
-        } else {
-          setRoute('onboarding');
-        }
       } catch (err) {
         if (active) handleAuthError(err);
       }
@@ -246,6 +233,23 @@ function AppShell() {
     );
   }
 
+  if (route === 'admin') {
+    return (
+      <div className="w-full max-w-[390px] mx-auto min-h-screen bg-surface relative">
+        <Toast toast={toast} />
+        <AdminScreen
+          api={api.admin}
+          onBack={() => {
+            setRoute('main');
+            setActiveTab('profile');
+          }}
+          onUnauthorized={handleAuthError}
+          onToast={showToast}
+        />
+      </div>
+    );
+  }
+
   if (route === 'splash') {
     const hasTelegramInitData = typeof window !== 'undefined'
       && Boolean(window.Telegram?.WebApp?.initData);
@@ -263,6 +267,7 @@ function AppShell() {
   if (route === 'onboarding') {
     return (
       <OnboardingWizard
+        profileApi={api.profile}
         initialProfile={profile || {
           nickname: '',
           gender: '',
@@ -286,9 +291,75 @@ function AppShell() {
             handleAuthError(err);
             throw err;
           }
-          const nextProfile = toProfile(saved, updatedProfile);
+
+          for (const [purpose, file] of [
+            ['profile', updatedProfile.photoFile],
+            ['account', updatedProfile.accountPhotoFile],
+          ]) {
+            if (!file) continue;
+            try {
+              const signed = await api.photo.getUploadSignature(purpose);
+              const requiredUploadFields = [
+                'api_key', 'timestamp', 'signature', 'folder', 'type', 'allowed_formats',
+              ];
+              if (!signed.upload_url || requiredUploadFields.some((field) => signed[field] == null)) {
+                throw new Error('Photo uploads are not configured. Check the backend Cloudinary settings.');
+              }
+              const form = new FormData();
+              for (const field of requiredUploadFields) {
+                form.append(field, String(signed[field]));
+              }
+              form.append('file', file);
+              let uploadResponse;
+              try {
+                uploadResponse = await fetch(signed.upload_url, { method: 'POST', body: form });
+              } catch {
+                throw new Error('Could not reach photo storage. Check your connection and try again.');
+              }
+              const uploadResult = await uploadResponse.json().catch(() => null);
+              if (!uploadResponse.ok || !uploadResult?.public_id) {
+                throw new Error(uploadResult?.error?.message || 'Photo upload failed. Check the selected image and try again.');
+              }
+              try {
+                await api.photo.confirmUpload(uploadResult.public_id, purpose);
+              } catch {
+                throw new Error('The photo uploaded but could not be confirmed. Please retry setup; the server must confirm it before your profile is active.');
+              }
+            } catch (err) {
+              handleAuthError(err);
+              throw err;
+            }
+          }
+
+          try {
+            await api.profile.saveKeywords(updatedProfile.keywordIds);
+          } catch (err) {
+            handleAuthError(err);
+            throw new Error('Could not save your interests. Choose at least 5 interests and try again.');
+          }
+
+          // Re-read completion state after photo confirmation before entering Discover.
+          let completedProfile;
+          try {
+            completedProfile = await api.profile.getMe();
+          } catch (err) {
+            handleAuthError(err);
+            throw err;
+          }
+          if (!completedProfile.profile_complete) {
+            const missing = [];
+            if (!completedProfile.has_photo) missing.push('a camera profile photo');
+            if (!completedProfile.has_account_photo) missing.push('a match photo');
+            if ((completedProfile.keyword_count || 0) < 5) missing.push('at least 5 interests');
+            if (!completedProfile.nickname) missing.push('a nickname');
+            if (!completedProfile.gender) missing.push('your gender');
+            if (!completedProfile.real_name) missing.push('your name');
+            if (!completedProfile.department) missing.push('your department');
+            throw new Error(`Your profile is still incomplete. Add ${missing.join(', ')} and try again.`);
+          }
+          const nextProfile = toProfile(completedProfile, updatedProfile);
           setProfile(nextProfile);
-          updateUser(saved);
+          updateUser(completedProfile);
           setRoute('main');
           setActiveTab('discover');
           const results = await Promise.allSettled([
@@ -402,6 +473,7 @@ function AppShell() {
         {activeTab === 'profile' && (
           <ProfileScreen
             profile={profile}
+            onOpenAdmin={() => setRoute('admin')}
             onEditDetails={(field = null) => {
               setEditFocusField(field);
               setRoute('edit_details');

@@ -1,111 +1,54 @@
-# Performance Notes — UniLink v1 (Task 25)
+# Browse Performance Notes — UniLink v1.1
 
-## 1. Seed ~10,000 users
+## Benchmark setup and result
 
-Run against the test database:
+The browse query is `_BROWSE_SQL` in `app/routes/browse.py`. I benchmarked it
+against a rolled-back test-database transaction containing 10,000 synthetic
+users (5,000 per gender) and 80,000 `user_keywords` rows (8 keywords per user).
+The query ran `ANALYZE` on the benchmark tables and used `EXPLAIN (ANALYZE,
+BUFFERS)`. The transaction was rolled back, so benchmark rows were not retained.
 
-```bash
-psql postgres://unilink_app:@localhost:5432/unilink_test <<'SQL'
--- Idempotent seed: 10,000 users (5k male, 5k female), all with complete profiles.
-INSERT INTO users (telegram_id, telegram_username, nickname, gender, real_name, department)
-SELECT
-  2000000 + g,
-  'u_' || g,
-  'User ' || g,
-  CASE WHEN g % 2 = 0 THEN 'male' ELSE 'female' END,
-  'Real Name',
-  'Dept'
-FROM generate_series(1, 10000) AS g
-ON CONFLICT (telegram_id) DO NOTHING;
-SQL
-```
+Observed on this local test database:
 
-This creates ~10,000 active users with complete profiles so they appear in
-`/browse` for opposite-gender callers.
+- 10,000 users and 80,000 user-keyword links in the benchmark transaction.
+- 5,000 opposite-gender candidate rows passed the main eligibility filters.
+- PostgreSQL used a top-N heapsort to return the best 20.
+- Execution time: about 472 ms; 118,193 shared buffer hits.
+- `user_keywords_pkey` was used for the candidate-user and caller-user lookups.
+  The caller keyword lookup ran once; candidate lookup ran for eligible users.
+- `keywords_pkey` was used for keyword name lookups.
+- `users` used a sequential scan at this 10k benchmark size. Tiny/empty safety
+  tables also used sequential scans where that was cheaper for the planner.
 
-## 2. Run EXPLAIN ANALYZE on the browse query
+The exact timings depend on hardware, cache state, PostgreSQL version and test
+data. This is a reproducible scale check, not a production latency guarantee.
 
-The browse query is `_BROWSE_SQL` in `app/routes/browse.py`. Run it as a typical
-caller (male looking for females), e.g. with `<caller_id>` a real user id from
-the seed:
+## Reading the plan
 
-```sql
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT u.id, u.nickname, u.created_at
-FROM users u
-WHERE u.status = 'active'
-  AND u.id <> '<caller_id>'::uuid
-  AND u.gender = 'female'
-  AND u.nickname IS NOT NULL
-  AND u.real_name IS NOT NULL
-  AND u.department IS NOT NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM likes l
-      WHERE l.from_user_id = '<caller_id>'::uuid AND l.to_user_id = u.id
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM blocks b
-      WHERE (b.blocker_id = '<caller_id>'::uuid AND b.blocked_id = u.id)
-         OR (b.blocked_id = '<caller_id>'::uuid AND b.blocker_id = u.id)
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM reports r
-      WHERE r.reporter_id = '<caller_id>'::uuid AND r.reported_id = u.id
-  )
-  AND NOT EXISTS (
-      SELECT 1 FROM matches m
-      WHERE least(m.user_a_id, m.user_b_id) = least('<caller_id>'::uuid, u.id)
-        AND greatest(m.user_a_id, m.user_b_id) = greatest('<caller_id>'::uuid, u.id)
-        AND m.unmatched_at IS NULL
-  )
-ORDER BY u.created_at DESC
-LIMIT 20;
-```
+Read `EXPLAIN ANALYZE` from the bottom upward for the plan operations and their
+actual row counts/times; parent nodes combine their child results. `loops`
+shows how many times a correlated operation ran. `Buffers: shared hit` means
+PostgreSQL found pages in its shared cache, while reads require storage access.
+The final `Limit` and `Sort Method: top-N heapsort` show PostgreSQL retaining
+only the best 20 candidates rather than fully sorting all candidates.
 
-## 3. How to read the plan
+The `user_keywords_pkey (user_id, keyword_id)` index supports lookup by
+`user_id` because that is its leading column. The plan showed it used for the
+caller and candidates. The separate `user_keywords(keyword_id)` index supports
+reverse keyword lookups, but this query plan mainly enters by user ID. The
+`keywords_pkey` lookup obtains names for shared IDs.
 
-- Look for **Index Scan** / **Index Only Scan** on `users` driven by the
-  `status = 'active' AND gender = 'female'` predicate, and **Index Scan** on
-  the `likes`, `blocks`, `reports`, and `matches` lookups (correlated
-  `NOT EXISTS` subqueries).
-- The `created_at DESC ... LIMIT 20` should use an index (or a top-N heapsort
-  over a small candidate set) rather than sorting all 10,000 rows.
-- Any **Seq Scan** on a large table is a red flag.
+The shared-keyword calculation is a `LEFT JOIN LATERAL` aggregate correlated to
+each eligible candidate. It counts the intersection with the caller's keyword
+set and aggregates only matching names in alphabetical order. A caller with no
+keywords gets count zero and an empty array because the outer lateral join
+preserves each candidate.
 
-## 4. If the blocks lookups show a sequential scan
+## One optimization to try if scoring is slow
 
-Migration `0004_create_safety_tables.sql` already creates:
-
-```sql
-CREATE INDEX blocks_blocker_idx ON blocks (blocker_id);
-CREATE INDEX blocks_blocked_idx ON blocks (blocked_id);
-```
-
-A sequential scan on `blocks` despite these indexes usually means one of:
-
-1. **Stale planner statistics.** Fix with:
-   ```sql
-   ANALYZE blocks;
-   ANALYZE likes;
-   ANALYZE reports;
-   ANALYZE matches;
-   ANALYZE users;
-   ```
-
-2. **The planner chooses a seq scan because the table is tiny.** With only a few
-   hundred rows a seq scan is cheaper; at 10k+ users it should switch to index
-   scans once `ANALYZE` has been run.
-
-3. **`reports` has no index on `reporter_id`.** Migration `0004` creates no
-   index on `reports`. As the reports table grows, the reporter-scoped browse
-   filter (`WHERE r.reporter_id = ... AND r.reported_id = u.id`) can seq-scan
-   `reports`. Watch item: consider adding
-   `CREATE INDEX reports_reporter_idx ON reports (reporter_id);`
-   before reports volume becomes significant.
-
-## Expected outcome
-
-With indexes and fresh statistics, the browse query against 10,000 users should
-execute in low single-digit milliseconds, dominated by the `users` index scan
-plus a handful of indexed existence checks. No sequential scans on tables that
-grow with the user base.
+The plan's repeated candidate-keyword subquery is the main scale-sensitive
+piece. Read the caller's keyword IDs once into a CTE (or fetch them in Python
+and pass them as a bound integer array), then join candidate `user_keywords`
+rows against that set and aggregate by candidate user ID in one grouped pass.
+Compare plans and timings before adopting it; the current 20-row response is
+small, but scoring currently examines candidates before the final limit.

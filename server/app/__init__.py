@@ -19,6 +19,7 @@ from app.routes.safety import safety
 from app.routes.health import health
 from app.routes.admin import admin
 from app.routes.photo import photo
+from app.routes.keywords import keywords as keywords_blueprint
 from app.services.cloudinary_service import configure_cloudinary
 
 
@@ -82,5 +83,6 @@ def create_app(test_config=None):
     app.register_blueprint(health)
     app.register_blueprint(admin)
     app.register_blueprint(photo)
+    app.register_blueprint(keywords_blueprint)
 
     return app

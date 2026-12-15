@@ -5,19 +5,60 @@ may run 'SELECT *' on users or read another user's row except through the
 functions defined here.
 """
 
-from app.db.query import fetch_one, execute
+from app.db.query import fetch_all, fetch_one, execute
+from app.services.cloudinary_service import build_signed_photo_url
+
+
+# Keep the profile-completion policy in one place. SQL callers use the
+# alias-aware fragment; Python callers evaluate the same canonical fields.
+PROFILE_COMPLETE_FIELDS = (
+    "nickname",
+    "gender",
+    "real_name",
+    "department",
+    "profile_photo_public_id",
+    "account_photo_public_id",
+)
+PROFILE_MIN_KEYWORDS = 5
+
+
+def is_profile_complete(user):
+    """Return whether canonical profile fields and keyword minimum are met."""
+    return (
+        all(user.get(field) is not None for field in PROFILE_COMPLETE_FIELDS)
+        and user.get("keyword_count", 0) >= PROFILE_MIN_KEYWORDS
+    )
+
+
+def profile_complete_sql(alias=None):
+    """Return the shared SQL predicate for a complete profile.
+
+    ``alias`` is an internal SQL alias, restricted to known callers.
+    """
+    if alias not in (None, "u", "users"):
+        raise ValueError("Unsupported profile completeness SQL alias")
+    prefix = f"{alias}." if alias else ""
+    conditions = [
+        f"{prefix}{field} IS NOT NULL" for field in PROFILE_COMPLETE_FIELDS
+    ]
+    conditions.append(
+        "(SELECT count(*) FROM user_keywords profile_keywords "
+        f"WHERE profile_keywords.user_id = {prefix}id) >= {PROFILE_MIN_KEYWORDS}"
+    )
+    return " AND ".join(conditions)
 
 
 def get_own_profile(user_id):
     """Return the authenticated user's own profile fields.
 
-    Returns a dict with keys: nickname, gender, real_name, department,
-    profile_complete. profile_complete is True only when all four fields are
-    non-null.
+    Returns public own-profile fields, completeness, and a boolean photo flag.
+    The private Cloudinary public ID is never returned.
     """
     row = fetch_one(
         """
-        SELECT nickname, gender, real_name, department
+        SELECT nickname, gender, real_name, department,
+               profile_photo_public_id, account_photo_public_id,
+               is_admin
         FROM users
         WHERE id = %s
         """,
@@ -25,15 +66,33 @@ def get_own_profile(user_id):
     )
     if row is None:
         return None
-    profile_complete = all(
-        row[col] is not None for col in ("nickname", "gender", "real_name", "department")
+    keyword_rows = fetch_all(
+        """
+        SELECT keyword_id
+        FROM user_keywords
+        WHERE user_id = %s::uuid
+        ORDER BY keyword_id
+        """,
+        (user_id,),
     )
+    keyword_count = len(keyword_rows)
     return {
         "nickname": row["nickname"],
         "gender": row["gender"],
         "real_name": row["real_name"],
         "department": row["department"],
-        "profile_complete": profile_complete,
+        "profile_complete": is_profile_complete(
+            {**row, "keyword_count": keyword_count}
+        ),
+        "has_photo": row["profile_photo_public_id"] is not None,
+        "has_account_photo": row["account_photo_public_id"] is not None,
+        "profile_photo_url": (
+            build_signed_photo_url(row["profile_photo_public_id"])
+            if row["profile_photo_public_id"] else None
+        ),
+        "is_admin": bool(row["is_admin"]),
+        "keyword_ids": [item["keyword_id"] for item in keyword_rows],
+        "keyword_count": keyword_count,
     }
 
 
@@ -68,12 +127,13 @@ def update_own_profile(user_id, nickname=None, real_name=None, department=None, 
         UPDATE users
         SET {', '.join(updates)}
         WHERE id = %s
-        RETURNING id, nickname, gender, real_name, department, status
+        RETURNING id, nickname, gender, real_name, department, status,
+                  profile_photo_public_id, account_photo_public_id
     """
     return fetch_one(sql, tuple(params))
 
 
-def set_own_photo(user_id, public_id):
+def set_own_photo(user_id, public_id, purpose="account"):
     """Set the caller's photo and return the previous private asset id.
 
     The old value is captured while the user's row is locked, in the same
@@ -83,22 +143,34 @@ def set_own_photo(user_id, public_id):
     row = fetch_one(
         """
         WITH previous AS MATERIALIZED (
-            SELECT photo_public_id
+            SELECT profile_photo_public_id, account_photo_public_id
             FROM users
             WHERE id = %s::uuid
             FOR UPDATE
         ), updated AS (
             UPDATE users
-            SET photo_public_id = %s
+            SET profile_photo_public_id = CASE WHEN %s = 'profile' THEN %s ELSE profile_photo_public_id END,
+                account_photo_public_id = CASE WHEN %s = 'account' THEN %s ELSE account_photo_public_id END
             WHERE id = %s::uuid
               AND EXISTS (SELECT 1 FROM previous)
             RETURNING id
         )
-        SELECT previous.photo_public_id
-        FROM previous
+        SELECT CASE
+            WHEN previous.photo_public_id IS DISTINCT FROM previous.other_photo_id
+            THEN previous.photo_public_id
+            ELSE NULL
+        END AS photo_public_id
+        FROM (
+            SELECT
+                CASE WHEN %s = 'profile' THEN profile_photo_public_id
+                     ELSE account_photo_public_id END AS photo_public_id,
+                CASE WHEN %s = 'profile' THEN account_photo_public_id
+                     ELSE profile_photo_public_id END AS other_photo_id
+            FROM previous
+        ) AS previous
         JOIN updated ON true
         """,
-        (user_id, public_id, user_id),
+        (user_id, purpose, public_id, purpose, public_id, user_id, purpose, purpose),
     )
     return row["photo_public_id"] if row is not None else None
 
@@ -151,7 +223,7 @@ def get_revealed_profile(match, me):
 
     row = fetch_one(
         """
-        SELECT nickname, gender, real_name, department
+        SELECT nickname, gender, real_name, department, account_photo_public_id
         FROM users
         WHERE id = %s::uuid
           AND status = 'active'
@@ -165,4 +237,8 @@ def get_revealed_profile(match, me):
         "gender": row["gender"],
         "real_name": row["real_name"],
         "department": row["department"],
+        "photo_url": (
+            build_signed_photo_url(row["account_photo_public_id"])
+            if row["account_photo_public_id"] else None
+        ),
     }

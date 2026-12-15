@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from app.config import Config
 from app.db.query import execute, fetch_one, transaction
+from app.db.users import is_profile_complete
 from app.services.jwt_service import sign_token
 from app.services.telegram import verify_init_data
 
@@ -102,6 +103,15 @@ DEV_ACCOUNTS = {
         "real_name": "Hana Tadesse",
         "department": "Education",
     },
+    "admin": {
+        "telegram_id": 910000000000012,
+        "telegram_username": "unilink_dev_admin",
+        "nickname": "Campus Admin",
+        "gender": "male",
+        "real_name": "UniLink Development Admin",
+        "department": "Student Affairs",
+        "is_admin": True,
+    },
 }
 
 
@@ -127,11 +137,18 @@ def telegram_login():
 
     row = fetch_one(
         """
-        INSERT INTO users (telegram_id, telegram_username)
-        VALUES (%s, %s)
-        ON CONFLICT (telegram_id)
-        DO UPDATE SET telegram_username = excluded.telegram_username
-        RETURNING id, nickname, gender, real_name, department, status
+        WITH upserted AS (
+            INSERT INTO users (telegram_id, telegram_username)
+            VALUES (%s, %s)
+            ON CONFLICT (telegram_id)
+            DO UPDATE SET telegram_username = excluded.telegram_username
+            RETURNING id, nickname, gender, real_name, department,
+                      profile_photo_public_id, account_photo_public_id, status
+        )
+        SELECT upserted.*,
+               (SELECT count(*)::int FROM user_keywords
+                WHERE user_id = upserted.id) AS keyword_count
+        FROM upserted
         """,
         (telegram_id, telegram_username),
     )
@@ -142,10 +159,7 @@ def telegram_login():
     if row["status"] == "banned":
         return jsonify({"error": "account_disabled"}), 403
 
-    profile_complete = all(
-        row[col] is not None
-        for col in ("nickname", "gender", "real_name", "department")
-    )
+    profile_complete = is_profile_complete(row)
 
     return (
         jsonify(
@@ -184,22 +198,29 @@ def development_login():
             execute(
                 """
                 INSERT INTO users (
-                    telegram_id, telegram_username, nickname, gender, real_name, department
-                ) VALUES (%s, %s, %s, %s, %s, %s)
+                    telegram_id, telegram_username, nickname, gender, real_name,
+                    department, is_admin
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (telegram_id)
-                DO UPDATE SET telegram_username = excluded.telegram_username
+                DO UPDATE SET telegram_username = excluded.telegram_username,
+                              is_admin = excluded.is_admin
                 """,
                 (
                     dev_account["telegram_id"], dev_account["telegram_username"],
                     dev_account["nickname"], dev_account["gender"],
                     dev_account["real_name"], dev_account["department"],
+                    dev_account.get("is_admin", False),
                 ),
                 conn=conn,
             )
 
         row = fetch_one(
             """
-            SELECT id, nickname, gender, real_name, department, status
+            SELECT id, nickname, gender, real_name, department,
+                   profile_photo_public_id, account_photo_public_id,
+                   status,
+                   (SELECT count(*)::int FROM user_keywords
+                    WHERE user_id = users.id) AS keyword_count
             FROM users WHERE telegram_id = %s
             """,
             (account["telegram_id"],),
@@ -211,10 +232,7 @@ def development_login():
     if row["status"] == "banned":
         return jsonify({"error": "account_disabled"}), 403
 
-    profile_complete = all(
-        row[field] is not None
-        for field in ("nickname", "gender", "real_name", "department")
-    )
+    profile_complete = is_profile_complete(row)
     return jsonify({
         "token": sign_token(row["id"]),
         "user": {

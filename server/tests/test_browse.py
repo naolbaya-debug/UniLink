@@ -80,6 +80,17 @@ def test_excludes_incomplete_profiles(client, make_user):
     assert str(incomplete["id"]) not in _ids(_browse(client, token))
 
 
+def test_excludes_candidate_without_photo(client, make_user):
+    me, token = make_user(gender="male", nickname="Me", telegram_id=5101,
+                          real_name="R", department="D")
+    no_photo, _ = make_user(
+        gender="female", nickname="NoPhoto", telegram_id=5102,
+        real_name="R", department="D", photo_public_id=None,
+    )
+
+    assert str(no_photo["id"]) not in _ids(_browse(client, token))
+
+
 def test_excludes_people_i_liked(client, make_user, db_exec):
     me, token = make_user(gender="male", nickname="Me", telegram_id=6001,
                           real_name="R", department="D")
@@ -210,12 +221,16 @@ def test_response_never_contains_sensitive_fields(client, make_user):
 
     response = _browse(client, token)
     for p in response.get_json():
-        assert set(p.keys()) == {"id", "nickname", "created_at"}
+        assert set(p.keys()) == {
+            "id", "nickname", "created_at", "shared_count", "shared_keywords"
+        }
         assert "real_name" not in p
         assert "department" not in p
         assert "telegram_username" not in p
         assert "telegram_id" not in p
         assert "gender" not in p
+        assert "photo_url" not in p
+        assert "photo_public_id" not in p
 
 
 def test_returns_400_when_caller_gender_is_null(client, make_user):

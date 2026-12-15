@@ -90,7 +90,7 @@ export function useAppData({ api, onError, onToast, onMatch }) {
 
   const openMatchDetail = useCallback(async (matchId) => {
     setMatches((previous) => previous.map((match) =>
-      match.id === matchId ? { ...match, unread: false } : match
+      match.id === matchId ? { ...match, unread: false, photoUrl: null } : match
     ));
     try {
       const data = await api.matches.getMatchProfile(matchId);
@@ -99,6 +99,7 @@ export function useAppData({ api, onError, onToast, onMatch }) {
         gender: data.gender,
         realName: data.real_name,
         department: data.department,
+        photoUrl: data.photo_url || null,
         myContactShared: data.i_shared_contact,
         telegramUsername: data.telegram_username || '',
         hasPublicUsername: Boolean(data.telegram_username) || !data.contact_unavailable,

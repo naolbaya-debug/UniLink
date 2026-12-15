@@ -83,6 +83,20 @@ def test_confirm_rejects_another_users_folder(client, make_user, cloudinary_mock
     assert cloudinary_mocks["resource"] == []
 
 
+def test_confirm_rejects_public_id_longer_than_200_characters(
+    client, make_user, cloudinary_mocks
+):
+    user, token = make_user(telegram_id=7102008)
+    prefix = f"unilink/users/{user['id']}/"
+    public_id = prefix + ("a" * (200 - len(prefix) + 1))
+
+    response = _confirm(client, token, public_id)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "invalid_public_id"}
+    assert cloudinary_mocks["resource"] == []
+
+
 def test_confirm_rejects_missing_asset(client, make_user, cloudinary_mocks, monkeypatch):
     user, token = make_user(telegram_id=7102005)
 

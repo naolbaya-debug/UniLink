@@ -1,9 +1,10 @@
 """Authorization sweep and focused attack tests.
 
 Route sweep: loops over every rule in app.url_map.iter_rules() and calls each
-route *without* an Authorization header, asserting 401 for every route except
-/health and /auth/telegram (the two public endpoints) and Flask's own static
-route. Any route added later without protection makes this test fail.
+route *without* an Authorization header, asserting 401 for protected routes,
+except public endpoints, the disabled development-login route (404), and
+Flask's own static route. Any route added later without protection makes this
+test fail.
 
 Focused attack tests (in addition to those already covered by earlier task
 tests):
@@ -52,7 +53,15 @@ def _path_for_rule(rule):
 
 def test_every_route_requires_auth(client):
     public = {("/health", "GET"), ("/auth/telegram", "POST")}
+    hidden_dev_auth = {("/auth/dev", "POST")}
     checked = 0
+    checked_routes = set()
+    required_v11_routes = {
+        ("/photo/upload-signature", "POST"),
+        ("/photo/confirm", "POST"),
+        ("/keywords", "GET"),
+        ("/profile/keywords", "POST"),
+    }
     for rule in client.application.url_map.iter_rules():
         if rule.endpoint == "static":
             continue
@@ -63,11 +72,20 @@ def test_every_route_requires_auth(client):
                 continue
             path = _path_for_rule(rule)
             response = client.open(path, method=method)
+            if (rule.rule, method) in hidden_dev_auth:
+                assert response.status_code == 404
+                continue
             assert response.status_code == 401, (
                 f"{method} {path} returned {response.status_code}, expected 401"
             )
             checked += 1
+            checked_routes.add((rule.rule, method))
     assert checked > 0, "no routes were checked"
+    missing = required_v11_routes - checked_routes
+    assert not missing, f"new v1.1 routes were not swept: {sorted(missing)}"
+    print(f"AUTH_SWEEP_PASS: {checked} protected route-methods returned 401")
+    for route, method in sorted(required_v11_routes):
+        print(f"  {method} {route} -> 401")
 
 
 # ---------------------------------------------------------------------------
@@ -83,7 +101,9 @@ def test_real_name_hidden_before_any_match(client, make_user):
     response = client.get("/browse", headers=_headers(token))
     assert response.status_code == 200
     for p in response.get_json():
-        assert set(p.keys()) == {"id", "nickname", "created_at"}
+        assert set(p.keys()) == {
+            "id", "nickname", "created_at", "shared_count", "shared_keywords"
+        }
         assert "real_name" not in p
         assert "department" not in p
 

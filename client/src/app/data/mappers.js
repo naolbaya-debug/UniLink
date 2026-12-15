@@ -9,6 +9,11 @@ export function toProfile(me, previous = {}) {
     emoji: previous.emoji || '✨',
     telegramUsername: me.telegram_username || '',
     hasPublicUsername: Boolean(me.telegram_username),
+    isAdmin: Boolean(me.is_admin),
+    hasPhoto: Boolean(me.has_photo),
+    hasAccountPhoto: Boolean(me.has_account_photo),
+    profilePhotoUrl: me.profile_photo_url || null,
+    keywordIds: me.keyword_ids || previous.keywordIds || [],
   };
 }
 

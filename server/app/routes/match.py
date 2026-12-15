@@ -82,10 +82,11 @@ def match_profile(match_id):
     {'error': 'not_found'} for a nonexistent match, an unmatched match, or a
     match the caller is not part of -- all indistinguishable.
 
-    Response always includes nickname, gender, real_name, department and
-    i_shared_contact. The other user's telegram_username is included only
-    when BOTH participants have consented AND the other user has one set.
-    telegram_id is never exposed.
+    Response includes nickname, gender, real_name, department, photo_url and
+    i_shared_contact. Photo URLs are signed and generated only after this
+    active-participant check. The other user's telegram_username is included
+    only when BOTH participants have consented AND the other user has one set.
+    telegram_id and photo_public_id are never exposed as response fields.
     """
     # Validate match_id is a UUID.
     try:

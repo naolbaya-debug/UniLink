@@ -11,10 +11,12 @@ export function ProfileHeader({ profile, onOpenAvatar }) {
             setSheet('avatar');
           }}
         >
-          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-secondary-fixed via-primary-fixed to-surface-container flex items-center justify-center shadow-[0_8px_24px_rgba(139,124,246,0.22)] select-none transition-transform active:scale-95 duration-200">
+          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-secondary-fixed via-primary-fixed to-surface-container flex items-center justify-center shadow-[0_8px_24px_rgba(139,124,246,0.22)] select-none transition-transform active:scale-95 duration-200 overflow-hidden">
+            {profile.profilePhotoUrl && <img src={profile.profilePhotoUrl} alt="Your profile picture" className="w-full h-full object-cover" />}
+            {!profile.profilePhotoUrl &&
             <span aria-label={profile.nickname} className="text-4xl filter drop-shadow-sm select-none" role="img">
               {profile.emoji || '🥭'}
-            </span>
+            </span>}
           </div>
           <button
             type="button"

@@ -21,10 +21,10 @@ def configure_cloudinary(config):
     )
 
 
-def make_upload_signature(user_id):
+def make_upload_signature(user_id, purpose="account"):
     """Build a caller-scoped authenticated upload payload and its signature."""
     params = {
-        "folder": f"unilink/users/{user_id}",
+        "folder": f"unilink/users/{user_id}/{purpose}",
         "type": "authenticated",
         "timestamp": int(time.time()),
         "allowed_formats": "jpg,jpeg,png,webp",
@@ -33,3 +33,28 @@ def make_upload_signature(user_id):
         params, cloudinary.config().api_secret
     )
     return {**params, "signature": signature}
+
+
+def build_image_upload_url(cloud_name):
+    """Build the Cloudinary image-upload API endpoint for the configured cloud."""
+    return f"https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
+
+
+def build_signed_photo_url(public_id):
+    """Build a signed URL for an authenticated photo.
+
+    Unsigned Cloudinary URLs must never be built anywhere in this project.
+    """
+    url, _ = cloudinary.utils.cloudinary_url(
+        public_id,
+        type="authenticated",
+        sign_url=True,
+        secure=True,
+        transformation={
+            "width": 800,
+            "crop": "limit",
+            "quality": "auto",
+            "fetch_format": "auto",
+        },
+    )
+    return url

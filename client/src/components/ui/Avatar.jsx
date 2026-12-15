@@ -15,6 +15,7 @@ export function Avatar({
   unread = false,
   verified = false,
   label,
+  imageUrl = null,
   className = '',
 }) {
   const sizeClass = SIZE_MAP[size] || SIZE_MAP.sm;
@@ -24,7 +25,15 @@ export function Avatar({
       className={`relative rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-tr ${gradient} shadow-sm select-none ${sizeClass} ${className}`}
       aria-label={label}
     >
-      <span className="leading-none select-none">{emoji}</span>
+      {imageUrl ? (
+        <img
+          src={imageUrl}
+          alt={label || 'Profile photo'}
+          className="absolute inset-0 h-full w-full rounded-full object-cover"
+        />
+      ) : (
+        <span className="leading-none select-none">{emoji}</span>
+      )}
       {online && (
         <span className="absolute bottom-0 right-0 w-3 h-3 bg-[#7DD3B0] rounded-full border-2 border-surface-container-lowest" />
       )}

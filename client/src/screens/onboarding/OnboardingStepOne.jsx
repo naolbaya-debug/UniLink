@@ -1,6 +1,6 @@
 import { haptic } from '../../lib/telegram.js';
 
-export function OnboardingStepOne({ nickname, setNickname, trimmedNickname, nicknameRef, gender, setGender, isStep1Valid, setStep }) {
+export function OnboardingStepOne({ nickname, setNickname, trimmedNickname, nicknameRef, gender, setGender, isStep1Valid, setStep, photoPicker }) {
   return (
       <div className="w-full max-w-[390px] min-h-screen flex flex-col relative bg-surface mx-auto">
         <div aria-hidden="true" className="w-full h-[56px] shrink-0 pointer-events-none pt-safe" />
@@ -33,6 +33,8 @@ export function OnboardingStepOne({ nickname, setNickname, trimmedNickname, nick
                 Pick a nickname. It&apos;s the only thing people see before you match.
               </p>
             </div>
+
+            {photoPicker}
 
             {/* Form */}
             <form

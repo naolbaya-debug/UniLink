@@ -10,6 +10,14 @@ export function createProfileEndpoints(client) {
       return client.get('/me');
     },
 
+    async getKeywords() {
+      return client.get('/keywords');
+    },
+
+    async saveKeywords(keywordIds) {
+      return client.post('/profile/keywords', { keyword_ids: keywordIds });
+    },
+
     /**
      * Update profile fields. Any of nickname, real_name, department, gender.
      * Gender can only be set once; later changes are ignored by the server.
