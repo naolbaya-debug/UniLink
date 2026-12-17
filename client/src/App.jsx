@@ -21,8 +21,6 @@ import { SplashScreen } from './screens/SplashScreen.jsx'
 import { SessionExpiredState } from './screens/SystemStates.jsx'
 import { OpenInTelegramState } from './screens/SystemStates.jsx'
 import { AccountDisabledState } from './screens/SystemStates.jsx'
-import { SessionState } from './screens/SystemStates.jsx'
-
 // Internal page component that wraps session + telegram + toast providers.
 function AppShell() {
   const { token, login, logout, updateUser, api } = useSession();
