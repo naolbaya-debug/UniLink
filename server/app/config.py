@@ -23,7 +23,8 @@ class Config:
         JWT_EXPIRES_MINUTES -> 60
         CORS_ORIGINS -> local Vite origins on ports 3000, 3001 and 5173
 
-    """""
+    
+    """
 
     # Required
     DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -44,6 +45,7 @@ class Config:
     )
 
     # Optional; tests only. Deliberately not required here.
+    # TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
     LIKES_PER_DAY = int(os.environ.get("LIKES_PER_DAY", "30"))
 
