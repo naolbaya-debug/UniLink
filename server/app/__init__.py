@@ -44,7 +44,6 @@ def create_app(test_config=None):
     # Load configuration from the environment-backed Config class.
     app.config.from_mapping(
         DATABASE_URL=Config.DATABASE_URL,
-        TEST_DATABASE_URL=Config.TEST_DATABASE_URL,
         JWT_SECRET=Config.JWT_SECRET,
         JWT_EXPIRES_MINUTES=Config.JWT_EXPIRES_MINUTES,
         TELEGRAM_BOT_TOKEN=Config.TELEGRAM_BOT_TOKEN,

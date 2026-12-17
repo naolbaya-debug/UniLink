@@ -1,33 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAppData } from './app/hooks/useAppData.js';
-import { toProfile } from './app/data/mappers.js';
-import { useToast } from './app/providers/toast-provider.jsx';
-import { MatchCelebration } from './components/features/MatchCelebration.jsx';
-import { AdminScreen } from './screens/AdminScreen.jsx';
-import { TabBar } from './components/TabBar.jsx';
-import { Toast } from './components/ui/Toast.jsx';
-import { SessionProvider, useSession } from './app/providers/session-provider.jsx';
-import { TelegramProvider } from './app/providers/telegram-provider.jsx';
-import { ToastProvider } from './app/providers/toast-provider.jsx';
-import { getMatchContactState } from './data/uiOptions.js';
-import { DiscoverScreen } from './screens/DiscoverScreen.jsx';
-import { EditDetailsScreen } from './screens/EditDetailsScreen.jsx';
-import { MatchDetailScreen } from './screens/MatchDetailScreen.jsx';
-import { MatchesScreen } from './screens/MatchesScreen.jsx';
-import { LikesScreen } from './screens/LikesScreen.jsx';
-import { OnboardingWizard } from './screens/OnboardingWizard.jsx';
-import { ProfileScreen } from './screens/ProfileScreen.jsx';
-import { SplashScreen } from './screens/SplashScreen.jsx';
-import {
-  AccountDisabledState,
-  OfflineState,
-  OpenInTelegramState,
-  SessionExpiredState,
-} from './screens/SystemStates.jsx';
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAppData } from './app/hooks/useAppData.js'
+import { toProfile } from './app/data/mappers.js'
+import { useToast } from './app/providers/toast-provider.jsx'
+import { MatchCelebration } from './components/features/MatchCelebration.jsx'
+import { AdminScreen } from './screens/AdminScreen.jsx'
+import { TabBar } from './components/TabBar.jsx'
+import { Toast } from './components/ui/Toast.jsx'
+import { SessionProvider, useSession } from './app/providers/session-provider.jsx'
+import { TelegramProvider } from './app/providers/telegram-provider.jsx'
+import { ToastProvider } from './app/providers/toast-provider.jsx'
+import { getMatchContactState } from './data/uiOptions.js'
+import { DiscoverScreen } from './screens/DiscoverScreen.jsx'
+import { EditDetailsScreen } from './screens/EditDetailsScreen.jsx'
+import { MatchDetailScreen } from './screens/MatchDetailScreen.jsx'
+import { MatchesScreen } from './screens/MatchesScreen.jsx'
+import { LikesScreen } from './screens/LikesScreen.jsx'
+import { OnboardingWizard } from './screens/OnboardingWizard.jsx'
+import { ProfileScreen } from './screens/ProfileScreen.jsx'
+import { SplashScreen } from './screens/SplashScreen.jsx'
+import { SessionExpiredState } from './screens/SystemStates.jsx'
+import { OpenInTelegramState } from './screens/SystemStates.jsx'
+import { AccountDisabledState } from './screens/SystemStates.jsx'
+import { SessionState } from './screens/SystemStates.jsx'
 
 // Internal page component that wraps session + telegram + toast providers.
 function AppShell() {
-  const { token, login, loginDevelopment, logout, updateUser, api } = useSession();
+  const { token, login, logout, updateUser, api } = useSession();
 
   // --- Route state ---
   const [route, setRoute] = useState('splash');
@@ -140,142 +138,11 @@ function AppShell() {
     }
   }, [login]);
 
-  const handleDevelopmentLogin = useCallback(async (account) => {
-    const result = await loginDevelopment(account);
-    if (!result.ok) {
-      if (result.state === 'network') setRoute('offline');
-      throw new Error(result.message || 'Development sign-in is unavailable.');
-    }
-    setProfile((previous) => toProfile(result.user, previous || {}));
-    setRoute(result.user.profile_complete ? 'main' : 'onboarding');
-  }, [loginDevelopment]);
-
-
-  // Local contact-state helper for derived UI state.
-  const hasMatchNotification = useMemo(
-    () =>
-      matches.some((m) => {
-        const s = getMatchContactState(m);
-        return s === 'new' || s === 'your_turn';
-      }),
-    [matches]
-  );
-
-  const selectedMatch = useMemo(
-    () => matches.find((m) => m.id === selectedMatchId) || null,
-    [matches, selectedMatchId]
-  );
-
-  const handleRefreshDiscover = useCallback(async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    try {
-      await loadCandidates();
-      showToast('Fresh campus peers loaded', 'auto_awesome');
-    } catch (err) {
-      handleAuthError(err);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [loadCandidates, isRefreshing, showToast, handleAuthError]);
-
-  const handleOpenMatchDetail = useCallback((matchId) => {
-    setSelectedMatchId(matchId);
-    setRoute('match_detail');
-    openMatchDetail(matchId);
-  }, [openMatchDetail]);
-
-  const handleRemoveMatch = useCallback(async (matchId, action, reason) => {
-    const removed = await removeMatch(matchId, action, reason);
-    if (!removed) return;
-    setSelectedMatchId(null);
-    setRoute('main');
-    setActiveTab('matches');
-  }, [removeMatch]);
-
-  const handleProfilePhotoUpdate = useCallback(
-    async ({ profilePhotoFile, accountPhotoFile }) => {
-      for (const [purpose, file] of [
-        ['profile', profilePhotoFile],
-        ['account', accountPhotoFile],
-      ]) {
-        if (!file) continue;
-        try {
-          const signed = await api.photo.getUploadSignature(purpose);
-          const requiredUploadFields = [
-            'api_key', 'timestamp', 'signature', 'folder', 'type', 'allowed_formats',
-          ];
-          if (!signed.upload_url || requiredUploadFields.some((field) => signed[field] == null)) {
-            throw new Error('Photo uploads are not configured. Check the backend Cloudinary settings.');
-          }
-          const form = new FormData();
-          for (const field of requiredUploadFields) {
-            form.append(field, String(signed[field]));
-          }
-          form.append('file', file);
-          let uploadResponse;
-          try {
-            uploadResponse = await fetch(signed.upload_url, { method: 'POST', body: form });
-          } catch {
-            throw new Error('Could not reach photo storage. Check your connection and try again.');
-          }
-          const uploadResult = await uploadResponse.json().catch(() => null);
-          if (!uploadResponse.ok || !uploadResult?.public_id) {
-            throw new Error(uploadResult?.error?.message || 'Photo upload failed. Check the selected image and try again.');
-          }
-          try {
-            await api.photo.confirmUpload(uploadResult.public_id, purpose);
-          } catch {
-            throw new Error('The photo uploaded but could not be confirmed. Please retry setup; the server must confirm it before your profile is active.');
-          }
-        } catch (err) {
-          handleAuthError(err);
-          throw err;
-        }
-      }
-
-      // Re-read completion state after photo confirmation before updating local profile.
-      let completedProfile;
-      try {
-        completedProfile = await api.profile.getMe();
-      } catch (err) {
-        handleAuthError(err);
-        throw err;
-      }
-      const nextProfile = toProfile(completedProfile, profile);
-      setProfile(nextProfile);
-      updateUser(completedProfile);
-      showToast('Photos updated');
-    },
-    [api, handleAuthError, profile, showToast, toProfile, updateUser]
-  );
-
   // System states take precedence if active
   if (isOffline || route === 'offline') {
     return (
       <div className="w-full max-w-[390px] mx-auto min-h-screen bg-surface">
-        <OfflineState
-          onRetry={() => {
-            const currentlyOnline =
-              typeof navigator === 'undefined' ? true : navigator.onLine;
-            setIsOffline(!currentlyOnline);
-            if (currentlyOnline && route === 'offline') {
-              if (!token) {
-                setRoute('splash');
-              } else {
-                setRoute('main');
-                Promise.allSettled([
-                  loadCandidates(),
-                  loadMatches(),
-                  loadReceivedLikes(),
-                ]).then((results) => {
-                  const failure = results.find((result) => result.status === 'rejected');
-                  if (failure) handleAuthError(failure.reason);
-                });
-              }
-            }
-          }}
-        />
+        <div className="min-h-screen bg-surface">Offline state</div>
       </div>
     );
   }
@@ -328,8 +195,6 @@ function AppShell() {
       <div className="w-full max-w-[390px] mx-auto min-h-screen bg-surface">
         <SplashScreen
           onLogin={handleTelegramLogin}
-          onDevelopmentLogin={handleDevelopmentLogin}
-          developmentLoginAvailable={import.meta.env.DEV && !hasTelegramInitData}
         />
       </div>
     );
@@ -441,9 +306,9 @@ function AppShell() {
             setActiveTab('matches');
           }}
           onShareContact={shareContact}
-          onUnmatch={(id) => handleRemoveMatch(id, 'unmatch')}
-          onBlock={(id) => handleRemoveMatch(id, 'block')}
-          onReport={(id, reason) => handleRemoveMatch(id, 'report', reason)}
+          onUnmatch={(id) => removeMatch(id, 'unmatch')}
+          onBlock={(id) => removeMatch(id, 'block')}
+          onReport={(id, reason) => removeMatch(id, 'report', reason)}
           onShowToast={showToast}
         />
       </div>
@@ -504,7 +369,6 @@ function AppShell() {
             candidates={candidates}
             isRefreshing={isRefreshing}
             onLikeCandidate={handleLikeCandidate}
-            onRefresh={handleRefreshDiscover}
           />
         )}
 
@@ -521,7 +385,7 @@ function AppShell() {
         {activeTab === 'matches' && (
           <MatchesScreen
             matches={matches}
-            onSelectMatch={handleOpenMatchDetail}
+            onSelectMatch={openMatchDetail}
             onGoToDiscover={() => setActiveTab('discover')}
           />
         )}
@@ -547,7 +411,7 @@ function AppShell() {
           setRoute('main');
           if (tab === 'likes') loadReceivedLikes().catch(handleAuthError);
         }}
-        hasMatchNotification={hasMatchNotification}
+        hasMatchNotification={false}
         receivedLikeCount={receivedLikes.length}
       />
 

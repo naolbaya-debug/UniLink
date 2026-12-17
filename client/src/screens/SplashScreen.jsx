@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
 
-export function SplashScreen({ onLogin, onDevelopmentLogin, developmentLoginAvailable = false }) {
-  const [devAccount, setDevAccount] = useState('new_student');
-  const [devLoginError, setDevLoginError] = useState('');
+export function SplashScreen({ onLogin }) {
   const [isSigningIn, setIsSigningIn] = useState(false);
 
-  const handleDevelopmentLogin = async () => {
+  const handleLogin = async () => {
     if (isSigningIn) return;
     setIsSigningIn(true);
-    setDevLoginError('');
     try {
-      await onDevelopmentLogin(devAccount);
-    } catch (error) {
-      setDevLoginError(error.message || 'Could not sign in. Check that the API is running.');
+      await onLogin();
+    } catch (_) {
+      // error handled by caller
     } finally {
       setIsSigningIn(false);
     }
@@ -92,57 +89,17 @@ export function SplashScreen({ onLogin, onDevelopmentLogin, developmentLoginAvai
           <div className="w-2.5 h-2.5 rounded-full bg-[#8B7CF6] animate-bounce-dot-3" />
         </div>
         <p className="text-[13px] font-semibold tracking-wide text-on-surface-variant flex items-center justify-center gap-1.5">
-          <span>{developmentLoginAvailable ? 'Development sign-in' : 'Sign in with Telegram'}</span>
+          <span>Sign in with Telegram</span>
         </p>
-        {!developmentLoginAvailable && onLogin && (
+        {onLogin && (
           <button
             type="button"
-            onClick={onLogin}
+            onClick={handleLogin}
             className="mt-6 w-full max-w-[280px] h-[52px] rounded-full bg-primary text-on-primary font-subhead-lg text-subhead-lg flex items-center justify-center gap-2 shadow-lg shadow-primary/25 active:scale-[0.98] transition-all cursor-pointer"
           >
             <span>Continue with Telegram</span>
             <span className="material-symbols-outlined text-lg leading-none">arrow_forward</span>
           </button>
-        )}
-        {developmentLoginAvailable && (
-          <div className="mt-6 w-full max-w-[280px] flex flex-col gap-3 text-left">
-            <label htmlFor="development-account" className="text-sm font-semibold text-on-surface">
-              Choose a test account
-            </label>
-            <select
-              id="development-account"
-              value={devAccount}
-              onChange={(event) => setDevAccount(event.target.value)}
-              className="h-12 rounded-xl bg-surface-container-lowest px-4 text-on-surface shadow-sm"
-            >
-              <option value="new_student">New student · test onboarding</option>
-              <option value="student_male">Dev Alex · male profile</option>
-              <option value="student_female">Dev Sam · female profile</option>
-              <option value="student_male_2">Jordan · male profile</option>
-              <option value="student_male_3">Noah · male profile</option>
-              <option value="student_male_4">Eli · male profile</option>
-              <option value="student_male_5">Mika · male profile</option>
-              <option value="student_female_2">Maya · female profile</option>
-              <option value="student_female_3">Nia · female profile</option>
-              <option value="student_female_4">Zoe · female profile</option>
-              <option value="student_female_5">Hana · female profile</option>
-              <option value="admin">Campus Admin · moderation tools</option>
-            </select>
-            <button
-              type="button"
-              disabled={isSigningIn}
-              onClick={handleDevelopmentLogin}
-              className="w-full h-[52px] rounded-full bg-primary text-on-primary font-subhead-lg text-subhead-lg disabled:opacity-70"
-            >
-              {isSigningIn ? 'Signing in…' : 'Sign in and test UniLink'}
-            </button>
-            {devLoginError && (
-              <p role="alert" className="text-sm text-error">{devLoginError}</p>
-            )}
-            <p className="text-xs leading-relaxed text-on-surface-variant">
-              Uses the local API and database. This option is available only in development.
-            </p>
-          </div>
         )}
         <div className="h-2 w-full" />
       </footer>

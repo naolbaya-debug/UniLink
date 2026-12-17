@@ -39,10 +39,7 @@ JWT_SECRET = os.environ.get(
     "JWT_SECRET",
     "37d5e9e64b034846d53c366bca3d06b746d9f4efe922801129e268a2c1cb81d3",
 )
-TEST_DB_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgres://unilink_app:@localhost:5432/unilink_test",
-)
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 NUM_PAIRS = 50
 ROUNDS = 3
@@ -63,7 +60,7 @@ def sign_token(user_id):
 def setup_db():
     """Insert NUM_PAIRS active male/female pairs; return list of (male_id, female_id)."""
     pairs = []
-    with psycopg.connect(TEST_DB_URL) as conn:
+    with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             for i in range(NUM_PAIRS):
                 cur.execute(
@@ -124,7 +121,7 @@ def run_round(pairs, tokens):
 
 def assert_invariants(pairs):
     """Check the database state after all rounds."""
-    with psycopg.connect(TEST_DB_URL) as conn:
+    with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             for male_id, female_id in pairs:
                 cur.execute(
@@ -153,7 +150,7 @@ def assert_invariants(pairs):
 
 
 def main():
-    print(f"Setting up {NUM_PAIRS} user pairs in {TEST_DB_URL} ...")
+    print(f"Setting up {NUM_PAIRS} user pairs in {DATABASE_URL} ...")
     pairs = setup_db()
     tokens = {}
     for male_id, female_id in pairs:

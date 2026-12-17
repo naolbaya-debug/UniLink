@@ -27,12 +27,7 @@ MIGRATIONS_DIR = str(
 )
 
 
-def _db_url_for_yoyo(url):
-    """Convert postgres:// scheme to postgresql+psycopg:// for yoyo."""
-    if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://"):]
-    return url
-
+# _db_url_for_yoyo removed - no test database
 
 def _apply_migrations(database_url):
     """Apply all yoyo migrations to the given database."""
@@ -65,9 +60,10 @@ def _exec(sql, params=(), fetch=False):
 @pytest.fixture(scope="session")
 def app():
     """Create the Flask app and apply all migrations to the test database once."""
-    test_config = {"DATABASE_URL": Config.TEST_DATABASE_URL}
-    application = create_app(test_config=test_config)
-    _apply_migrations(Config.TEST_DATABASE_URL)
+
+    # Apply migrations directly without test DB override
+    application = create_app({"DATABASE_URL": os.environ.get("DATABASE_URL", "")})
+    _apply_migrations(os.environ.get("DATABASE_URL", ""))
     with get_pool().connection() as conn:
         with conn.transaction():
             seed_keywords(conn)

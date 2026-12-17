@@ -46,10 +46,7 @@ JWT_SECRET = os.environ.get(
     "JWT_SECRET",
     "37d5e9e64b034846d53c366bca3d06b746d9f4efe922801129e268a2c1cb81d3",
 )
-TEST_DB_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgres://unilink_app:@localhost:5432/unilink_test",
-)
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 LIKES_PER_DAY_DEFAULT = 30
 NUM_TARGETS = 40
 BARRIER_TIMEOUT = 10
@@ -71,7 +68,7 @@ def setup_db():
     """Insert one male liker and 40 female targets with 0 pre-existing likes."""
     liker_id = None
     target_ids = []
-    with psycopg.connect(TEST_DB_URL) as conn:
+    with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             # Full cleanup: delete all users and their likes
             cur.execute("DELETE FROM likes")
@@ -139,7 +136,7 @@ def fire_like(url, token, to_user_id, barrier=None):
 
 def assert_invariants_scenario_a(liker_id, likes_per_day):
     """Check scenario A database state after all requests."""
-    with psycopg.connect(TEST_DB_URL) as conn:
+    with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT count(*) AS n FROM likes WHERE from_user_id = %s::uuid",
@@ -162,7 +159,7 @@ def assert_invariants_scenario_a(liker_id, likes_per_day):
 
 def assert_invariants_scenario_b(liker_id, likes_per_day):
     """Check scenario B database state after all requests."""
-    with psycopg.connect(TEST_DB_URL) as conn:
+    with psycopg.connect(DATABASE_URL) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT count(*) AS n FROM likes WHERE from_user_id = %s::uuid",
@@ -259,7 +256,7 @@ def run_scenario_b(liker_id, target_ids, liker_token, likes_per_day):
 
 
 def main():
-    print(f"Setting up users in {TEST_DB_URL} ...")
+    print(f"Setting up users in {DATABASE_URL} ...")
     liker_id, target_ids = setup_db()
     liker_token = sign_token(liker_id)
 
