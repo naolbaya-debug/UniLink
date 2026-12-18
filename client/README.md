@@ -24,9 +24,23 @@ into two accounts in separate browser sessions to test reciprocal likes,
 matches, contact sharing, and safety flows.
 
 The backend must allow the Vite origin through `CORS_ORIGINS`. The default
-backend configuration allows `localhost` ports 3000, 3001, and 5173.
-For deployment, set `VITE_API_URL` to the API origin and set the backend's
-`CORS_ORIGINS` to the exact frontend origin.
+backend configuration allows `localhost` ports 3000, 3001, and 5173, plus the
+deployed UniLink Mini App origin. For deployment, set the Vercel build variable
+`VITE_API_URL` to the API origin and set the Render backend's `CORS_ORIGINS` to
+include the exact frontend origin (scheme and hostname, without a trailing
+slash). The checked deployment needs:
+
+```text
+VITE_API_URL=https://unilink-l4bw.onrender.com
+CORS_ORIGINS=...,https://uni-link-hkmqm3v1i-sudonerd.vercel.app
+```
+
+If `CORS_ORIGINS` is explicitly set in Render, the code default does not
+override it; add the Vercel origin to that Render setting and redeploy the API.
+The Telegram Mini App URL must also be publicly accessible. Vercel deployment
+protection redirects unauthenticated users to SSO, which Telegram cannot use;
+disable protection for the Mini App deployment or configure a public
+production domain.
 When opening the Mini App from another device, point `VITE_API_URL` at the
 development machine's LAN address and include the frontend's LAN origin in
 `CORS_ORIGINS`.

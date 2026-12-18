@@ -21,7 +21,7 @@ class Config:
 
     Optional with defaults:
         JWT_EXPIRES_MINUTES -> 60
-        CORS_ORIGINS -> local Vite origins on ports 3000, 3001 and 5173
+        CORS_ORIGINS -> local Vite origins and the deployed UniLink Mini App
 
     
     """
@@ -41,7 +41,8 @@ class Config:
     JWT_EXPIRES_MINUTES = os.environ.get("JWT_EXPIRES_MINUTES", "60")
     CORS_ORIGINS = os.environ.get(
         "CORS_ORIGINS",
-        "http://localhost:3000,http://localhost:3001,http://localhost:5173",
+        "http://localhost:3000,http://localhost:3001,http://localhost:5173,"
+        "https://uni-link-hkmqm3v1i-sudonerd.vercel.app",
     )
 
     # Optional; tests only. Deliberately not required here.
