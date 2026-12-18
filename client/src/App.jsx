@@ -427,9 +427,9 @@ function AppShell() {
   );
 }
 
-export default function App() {
+export default function App(initialToken) {
   return (
-    <SessionProvider>
+    <SessionProvider initialToken={initialToken}>
       <TelegramProvider>
         <ToastProvider>
           <AppShell />

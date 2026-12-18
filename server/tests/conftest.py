@@ -34,7 +34,7 @@ def _apply_migrations(database_url):
     result = subprocess.run(
         [
             sys.executable, "-m", "yoyo", "apply", "--batch",
-            "-d", _db_url_for_yoyo(database_url),
+            "-d", database_url,
             MIGRATIONS_DIR,
         ],
         capture_output=True, text=True,

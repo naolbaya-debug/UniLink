@@ -6,10 +6,16 @@ const SessionContext = createContext(null);
 
 /**
  * SessionProvider holds the in-memory auth token and API client.
- * Tokens are never persisted to localStorage/sessionStorage/cookies.
+ * Tokens are persisted to localStorage so they survive app restarts
+ * within the same Telegram Mini App session.
  */
-export function SessionProvider({ children }) {
-  const [token, setToken] = useState(null);
+export function SessionProvider({ children, initialToken }) {
+  // Priority: explicit prop > localStorage > null
+  const storedToken = typeof initialToken !== 'undefined'
+    ? initialToken
+    : (typeof localStorage !== 'undefined' ? localStorage.getItem('uniLinkToken') : null);
+
+  const [token, setToken] = useState(() => storedToken || null);
   const [user, setUser] = useState(null);
   const [error, setError] = useState(null);
 
@@ -21,6 +27,10 @@ export function SessionProvider({ children }) {
     try {
       const data = await api.auth.loginWithTelegram(initData);
       setToken(data.token);
+      // Persist token to localStorage so it survives app restarts
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('uniLinkToken', data.token);
+      }
       setUser(data.user);
       return { ok: true, user: data.user };
     } catch (err) {
@@ -28,13 +38,16 @@ export function SessionProvider({ children }) {
       setError(mapped);
       return { ok: false, ...mapped };
     }
-  }, [api, client]);
+  }, []);
 
   const loginDevelopment = useCallback(async (account) => {
     setError(null);
     try {
       const data = await api.auth.loginWithDevelopmentAccount(account);
       setToken(data.token);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('uniLinkToken', data.token);
+      }
       setUser(data.user);
       return { ok: true, user: data.user };
     } catch (err) {
@@ -49,12 +62,16 @@ export function SessionProvider({ children }) {
       }
       return { ok: false, ...mapped };
     }
-  }, [api, client]);
+  }, []);
 
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
     setError(null);
+    // Remove token from localStorage on logout
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('uniLinkToken');
+    }
   }, []);
 
   const updateUser = useCallback((updated) => {

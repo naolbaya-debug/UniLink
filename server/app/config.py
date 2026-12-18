@@ -69,3 +69,6 @@ class Config:
                 + ", ".join(missing)
                 + ". Copy .env.example to .env and fill in the real values."
             )
+
+    # Pass cooldown in days - a user may pass again after this many days
+    PASS_COOLDOWN_DAYS = int(os.environ.get("PASS_COOLDOWN_DAYS", "15"))
