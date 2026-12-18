@@ -1,4 +1,4 @@
--- depends: 0008_add_like_counter_to-users
+-- depends: 0008_add_like_counter-to-users
 
 CREATE TABLE passes (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
